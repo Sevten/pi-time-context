@@ -206,6 +206,38 @@ export function computeUiStampAssociations(branch: readonly SessionEntry[]): UiS
 	return { stampToCarrier, carriersWithStamp };
 }
 
+/**
+ * Fold targets for collapsed TUI rendering: the only entries that occupy
+ * screen space when the transcript is collapsed are the LAST UI stamp and
+ * the LAST stamped carrier decision on the branch; every earlier one renders
+ * nothing (the host drops entries whose renderer returns undefined, spacer
+ * included), so /tree back-and-forth navigation no longer accumulates
+ * historical stamp lines in the scrollback.
+ *
+ * Pure function of the branch: retry/resume/fork replay is deterministic.
+ */
+export function computeFoldVisibility(
+	branch: readonly SessionEntry[],
+	decisionsByCarrierId: ReadonlyMap<string, CarrierDecisionV1>,
+): { lastStampId?: string; lastStampedCarrierId?: string } {
+	let lastStampId: string | undefined;
+	let lastStampedCarrierId: string | undefined;
+	for (const entry of branch) {
+		if (entry.type === "custom") {
+			if (entry.customType === UI_STAMP_ENTRY) lastStampId = entry.id;
+			else if (entry.customType === CARRIER_DECISION_ENTRY) {
+				const data = entry.data as { carrierEntryId?: unknown; stamp?: unknown } | undefined;
+				const decision =
+					typeof data?.carrierEntryId === "string"
+						? decisionsByCarrierId.get(data.carrierEntryId)
+						: undefined;
+				if (decision?.stamp) lastStampedCarrierId = decision.carrierEntryId;
+			}
+		}
+	}
+	return { lastStampId, lastStampedCarrierId };
+}
+
 export function carrierEntryIds(branch: readonly SessionEntry[]): Set<string> {
 	const ids = new Set<string>();
 	for (const entry of branch) {

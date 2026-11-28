@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- Collapsed-mode stamp accumulation (the same TUI pile-up class fixed in pi-tab-orchestra's board): the host re-renders the full branch on every `/tree` navigation, so every historical stamp line re-occupied screen space and piled up across back-and-forth switching. Collapsed mode now renders only the branch's LAST UI stamp and LAST stamped carrier decision (`computeFoldVisibility`, a pure function of the branch — retry/resume/fork replay stays deterministic); historical stamps return no component, which the host drops entirely, spacer included. Expanded view (Ctrl+O) is unchanged.
 - Steering inputs (submitted while streaming, `streamingBehavior` set) now get a UI stamp like normal inputs, so the dim stamp line above the message matches the model-side carrier annotation instead of falling back to a stamp line rendered below the message.
 - The session anchor's `t0` is now taken from the user's submission time instead of the later processing time, so the UI stamp shown above the message and the anchor the model sees can no longer disagree by a minute when the first message straddles a minute boundary. Falls back to the processing time when no input event preceded the message.
 - Clock rollback is now detected symmetrically: a computed checkpoint index that falls below the last stamped index is reported as a clock anomaly (with a warning) instead of silently under-stamping until the wall clock catches up. Tests now cover the rollback path.

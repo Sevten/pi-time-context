@@ -18,6 +18,14 @@ export interface UiStampLookup {
 	/** Whether a valid UI stamp entry precedes this carrier on the branch. */
 	hasPrecedingStamp(carrierEntryId: string): boolean;
 	/**
+	 * Whether this UI stamp entry should occupy screen space in collapsed
+	 * mode: only the branch's LAST stamp renders; earlier ones return nothing
+	 * so /tree navigation does not accumulate historical stamp lines.
+	 */
+	stampVisibleCollapsed(stampEntryId: string): boolean;
+	/** Same fold rule for persisted carrier decisions (only the last stamped one renders). */
+	carrierVisibleCollapsed(carrierEntryId: string): boolean;
+	/**
 	 * The time zone the model context renders `atMs` in — the same
 	 * resolvePolicy(anchor, revisions, atMs) chain the context transform uses,
 	 * so the TUI line is byte-identical to the annotation the model receives.
@@ -50,13 +58,20 @@ export function decisionModelText(
  * carrier decision renderer is a fallback for legacy sessions whose messages
  * have no preceding UI stamp entry.
  *
- * Note: the host inserts a one-line spacer before every custom entry; that
- * spacing is not controllable from the renderer.
+ * collapsed mode renders only the branch's last stamp line (see
+ * UiStampLookup.stampVisibleCollapsed); historical stamps return undefined,
+ * which the host drops entirely — spacer included — so the scrollback no
+ * longer fills with one stamp line per message after repeated /tree
+ * navigation.
+ *
+ * Note: the host inserts a one-line spacer before every rendered custom
+ * entry; that spacing is not controllable from the renderer.
  */
 export function registerDecisionRenderer(pi: ExtensionAPI, lookup: UiStampLookup): void {
 	pi.registerEntryRenderer<UiStampV1>(UI_STAMP_ENTRY, (entry, { expanded }, theme) => {
 		const data = entry.data;
 		if (!data || data.version !== 1) return undefined;
+		if (!expanded && !lookup.stampVisibleCollapsed(entry.id)) return undefined;
 		const decision: CarrierDecisionV1 = {
 			version: 1,
 			carrierEntryId: entry.id,
@@ -75,6 +90,7 @@ export function registerDecisionRenderer(pi: ExtensionAPI, lookup: UiStampLookup
 	pi.registerEntryRenderer<CarrierDecisionV1>(CARRIER_DECISION_ENTRY, (entry, { expanded }, theme) => {
 		const decision = entry.data;
 		if (!decision || decision.version !== 1) return undefined;
+		if (!expanded && !lookup.carrierVisibleCollapsed(decision.carrierEntryId)) return undefined;
 		const text = decisionModelText(decision, lookup.timeZoneFor);
 		if (!text) return undefined;
 		if (lookup.hasPrecedingStamp(decision.carrierEntryId)) {

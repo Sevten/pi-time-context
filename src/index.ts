@@ -39,6 +39,7 @@ import type {
 import {
 	carrierEntryIds,
 	computeCoverageUntilMs,
+	computeFoldVisibility,
 	computeUiStampAssociations,
 	isSessionMessageEntry,
 	recoverState,
@@ -102,6 +103,8 @@ export class TimeContextRuntime {
 	private stateCacheValid = false;
 	private uiStampToCarrier = new Map<string, string>();
 	private carriersWithUiStamp = new Set<string>();
+	/** Fold targets for collapsed rendering: the last UI stamp / stamped carrier on the branch. */
+	private foldTargets: { lastStampId?: string; lastStampedCarrierId?: string } = {};
 	/** Time zone of a predicted stamp whose anchor is not yet persisted. */
 	private uiStampTimeZone?: string;
 	/** Clock reading of the latest user submission, consumed by its message_end. */
@@ -170,6 +173,7 @@ export class TimeContextRuntime {
 		const uiStamps = computeUiStampAssociations(branch);
 		this.uiStampToCarrier = uiStamps.stampToCarrier;
 		this.carriersWithUiStamp = uiStamps.carriersWithStamp;
+		this.foldTargets = computeFoldVisibility(branch, this.state.decisionsByCarrierId);
 		this.refreshedEntryCount = entries.length;
 		this.refreshedEntryTailId = entryTailId;
 		this.refreshedBranchCount = branch.length;
@@ -254,6 +258,16 @@ export class TimeContextRuntime {
 	/** Test/lookup view: whether a valid UI stamp precedes this carrier. */
 	carrierHasUiStamp(carrierEntryId: string): boolean {
 		return this.carriersWithUiStamp.has(carrierEntryId);
+	}
+
+	/** Whether this UI stamp entry should render in collapsed mode (only the branch's last one). */
+	stampVisibleCollapsed(stampEntryId: string): boolean {
+		return this.foldTargets.lastStampId === stampEntryId;
+	}
+
+	/** Whether this carrier decision should render in collapsed mode (only the branch's last stamped one). */
+	carrierVisibleCollapsed(carrierEntryId: string): boolean {
+		return this.foldTargets.lastStampedCarrierId === carrierEntryId;
 	}
 
 	/**
@@ -692,6 +706,8 @@ export function registerTimeContextExtension(pi: ExtensionAPI, options: RuntimeO
 	registerDecisionRenderer(pi, {
 		hasPrecedingStamp: (carrierEntryId) => runtime.carrierHasUiStamp(carrierEntryId),
 		timeZoneFor: (atMs) => runtime.timeZoneFor(atMs),
+		stampVisibleCollapsed: (entryId) => runtime.stampVisibleCollapsed(entryId),
+		carrierVisibleCollapsed: (entryId) => runtime.carrierVisibleCollapsed(entryId),
 	});
 	pi.registerCommand("time-config", {
 		description: "Modify pi-time-context settings",
